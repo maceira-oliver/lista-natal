@@ -372,25 +372,34 @@ function playSong(){
   BASS.forEach((n, i) => bell(N[n], start + (1 + i * 4) * beat, 2 * beat, 0.07));
   loopT = setTimeout(() => { if (playing) playSong(); }, (t - actx.currentTime + 2.5) * 1000);
 }
-function setMusic(on){
+function showMusic(on){
   playing = on; $('music').classList.toggle('on', on); $('music').setAttribute('aria-pressed', on);
   $('musiclabel').textContent = on ? 'Pausar música' : 'Tocar música';
-  try { localStorage.setItem('anonovo-musica', on ? 'on' : 'off'); } catch {}
+}
+// O botão só passa a "Pausar" quando o som arrancou mesmo (o Safari pode recusar).
+async function setMusic(on, save = true){
+  if (save) try { localStorage.setItem('anonovo-musica', on ? 'on' : 'off'); } catch {}
   clearTimeout(loopT);
-  if (on) {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    actx.resume();
-    if (master) master.disconnect();
-    master = actx.createGain(); master.gain.value = 0.8; master.connect(actx.destination);
-    playSong();
-  } else if (master) { master.gain.setTargetAtTime(0, actx.currentTime, 0.05); }
+  if (!on) { showMusic(false); if (master) master.gain.setTargetAtTime(0, actx.currentTime, 0.05); return true; }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // toca mesmo com o iPad/iPhone em silêncio
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state !== 'running') await Promise.race([actx.resume().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+  if (actx.state !== 'running') { showMusic(false); return false; }
+  clearTimeout(loopT);
+  if (master) master.disconnect();
+  master = actx.createGain(); master.gain.value = 0.8; master.connect(actx.destination);
+  showMusic(true); playSong(); return true;
 }
 $('music').addEventListener('click', () => setMusic(!playing));
 let musicPref = 'on'; try { musicPref = localStorage.getItem('anonovo-musica') || 'on'; } catch {}
 if (musicPref === 'on') {
-  const first = e => { if (e.target.closest('#music')) return; removeEventListener('pointerdown', first, true); removeEventListener('keydown', first, true); if (!playing) setMusic(true); };
-  addEventListener('pointerdown', first, true); addEventListener('keydown', first, true);
+  // 'click' (e não 'pointerdown'): no iOS o som só é permitido quando o toque termina.
+  const stop = () => { removeEventListener('click', first, true); removeEventListener('keydown', first, true); };
+  const first = async e => { if (e.target.closest?.('#music')) return stop(); if (playing || await setMusic(true, false)) stop(); };
+  addEventListener('click', first, true); addEventListener('keydown', first, true);
 }
+// Ao voltar de outra app o iOS pode deixar o som suspenso.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && playing && actx.state !== 'running') actx.resume().catch(() => {}).then(() => { if (actx.state !== 'running') { clearTimeout(loopT); showMusic(false); } }); });
 
 // Fogos animados: foguetes sobem e rebentam no céu (com prefers-reduced-motion ficam os fogos parados).
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
