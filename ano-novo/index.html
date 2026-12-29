@@ -148,15 +148,13 @@ const API = 'https://ep-plain-smoke-bgfp89n1.apirest.c-9.eu-central-1.aws.neon.t
 // O código decide qual lista abre (amigos, família…); tudo é conferido no banco.
 let LISTA = null;
 let codigo = ''; try { codigo = localStorage.getItem('anonovo-codigo') || ''; } catch {}
-const CATS = ['Entrada','Prato','Acompanhamento','Sobremesa','Bebidas','Outros'];
-const BASE = ['Entrada','Prato','Acompanhamento','Sobremesa','Bebidas'];
+const CATS = ['Entrada','Sobremesa','Bebidas','Outros'];
+const BASE = ['Entrada','Sobremesa','Bebidas'];
 let pessoas = 12;
 const kg = g => g >= 1000 ? (Math.round(g / 100) / 10).toLocaleString('pt-BR') + ' kg' : Math.round(g / 50) * 50 + ' g';
 const per = (g, n) => n > 1 ? ` · uns <b>${kg(g / n)}</b> por prato` : '';
 const TIPS = {
   Entrada:        (p, n) => `Para ${p} pessoas: uns <b>${kg(p * 120)}</b> no total (≈120 g/pessoa)${per(p * 120, n)}`,
-  Prato:          (p, n) => `Para ${p} pessoas: uns <b>${kg(p * 350)}</b> de carne/prato principal (≈350 g/pessoa)${per(p * 350, n)}`,
-  Acompanhamento: (p, n) => `Para ${p} pessoas: uns <b>${kg(p * 200)}</b> somando tudo (≈200 g/pessoa, ex.: arroz, farofa, salada)${per(p * 200, n)}`,
   Sobremesa:      (p, n) => `Para ${p} pessoas: uns <b>${Math.ceil(p * 1.5)} porções</b> no total (≈1,5 por pessoa)${n > 1 ? ` · ${Math.ceil(p * 1.5 / n)} por sobremesa` : ''}`,
   Bebidas:        p => `Para ${p} pessoas: uns <b>${Math.ceil(p / 2)} vinhos</b> (½ garrafa por adulto) e <b>${p} L</b> de água/refri`,
 };
@@ -181,7 +179,8 @@ function groups(list){
   for (const i of list) { const k = norm(i.who); if (!m.has(k)) m.set(k, {who: i.who, items: []}); m.get(k).items.push(i); }
   return [...m.values()];
 }
-const shownCats = () => CATS.filter(c => BASE.includes(c) || items.some(i => i.cat === c));
+// Itens de uma categoria que já não existe continuam visíveis, para ninguém perder o que escreveu.
+const shownCats = () => [...CATS, ...new Set(items.map(i => i.cat).filter(c => !CATS.includes(c)))].filter(c => BASE.includes(c) || items.some(i => i.cat === c));
 
 function render(){
   if (!loaded) { $('courses').innerHTML = '<p class="empty">Carregando a lista…</p>'; return; }
@@ -323,7 +322,7 @@ $('courses').addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
   if (ed) {
     const it = items.find(i => String(i.id) === ed.dataset.edit); editing = it.id;
-    $('fwhat').value = it.what; $('fwho').value = it.who; $('fcat').value = it.cat;
+    $('fwhat').value = it.what; $('fwho').value = it.who; $('fcat').value = CATS.includes(it.cat) ? it.cat : 'Outros';
     $('ftitle').textContent = 'Editando: ' + it.what; $('fbtn').textContent = 'Salvar';
     $('fwhat').focus(); $('add').scrollIntoView({behavior:'smooth', block:'center'});
   }
